@@ -16,6 +16,30 @@ activity_type_ids = env['ir.model.data'].search([
     ('res_id', '!=', check_availability_type.id),
 ]).mapped('res_id')
 
+moves = env['account.move'].search([
+    ('state', '=', 'draft'),
+], limit=50, order='create_date asc, id asc')
+
+move_activity_type_ids = env['mail.activity'].search([
+    ('res_model', '=', 'account.move'),
+    ('res_id', 'in', moves.ids),
+]).mapped('activity_type_id').ids
+
+for move in moves:
+    activity = env['mail.activity'].search([
+        ('res_model', '=', 'account.move'),
+        ('res_id', '=', move.id),
+        ('activity_type_id', 'in', move_activity_type_ids),
+    ], order='create_date desc, id desc', limit=1)
+
+    if not activity:
+        raise UserError(
+            'Chứng từ kế toán ID %s (state: %s) không có Activity để xử lý.'
+            % (move.id, move.state)
+        )
+
+    activity.action_feedback()
+
 pickings = env['stock.picking'].search([
     ('state', 'not in', ['done', 'cancel']),
     ('activity_ids.activity_type_id', 'in', activity_type_ids),
