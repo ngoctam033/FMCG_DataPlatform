@@ -6,6 +6,7 @@
     'author': 'FMCG Data Platform',
     'depends': [
         'stock',
+        'hr_expense',
         'base_automation',
     ],
     'data': [
@@ -25,6 +26,8 @@
         'data/stock_picking_schedule_validate_on_assigned.xml',
         'data/stock_shortage_replenishment_cron.xml',
         'data/stock_picking_cancellation_workflow.xml',
+
+        'data/ir_cron_simulate_create_vendor_bill.xml',
     ],
     'installable': True,
     'application': False,

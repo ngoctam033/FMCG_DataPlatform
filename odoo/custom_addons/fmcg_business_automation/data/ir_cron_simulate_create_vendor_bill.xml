@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_bulk_schedule_account_move_activity" model="ir.actions.server">
+        <field name="name">Gắn hoạt động hàng loạt</field>
+        <field name="model_id" ref="account.model_account_move"/>
+        <field name="binding_model_id" ref="account.model_account_move"/>
+        <field name="group_ids" eval="[(4, ref('base.group_user'))]"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code"><![CDATA[
+move_ids = records.ids
+
+action = {
+    'type': 'ir.actions.act_window',
+    'name': 'Lên lịch hoạt động hàng loạt',
+    'res_model': 'mail.activity.schedule',
+    'view_mode': 'form',
+    'target': 'new',
+    'context': {
+        'active_model': 'account.move',
+        'active_ids': move_ids,
+        'active_id': move_ids[0] if move_ids else False,
+        'default_res_ids': str(move_ids),
+    },
+}
+        ]]></field>
+    </record>
+    <record id="user_invoice_simulator" model="res.users">
+        <field name="name">Invoice Simulator</field>
+        <field name="login">invoice.bot</field>
+        <field name="group_ids" eval="[(6, 0, [ref('account.group_account_readonly')])]"/>
+    </record>
+
+    <record id="ir_cron_simulate_create_vendor_bill" model="ir.cron">
+        <field name="name">Simulation: Create Draft Account Moves</field>
+        <field name="model_id" ref="account.model_account_move"/>
+        <field name="state">code</field>
+        <field name="code"><![CDATA[
+move_types = env['ir.model.fields.selection'].search([
+    ('field_id.model', '=', 'account.move'),
+    ('field_id.name', '=', 'move_type'),
+])
+
+for move_type in move_types:
+    for _ in range(5):
+        model.create({'move_type': move_type.value})
+        ]]></field>
+        <field name="interval_number">5</field>
+        <field name="interval_type">minutes</field>
+        <field name="active" eval="False"/>
+    </record>
+
+    <record id="activity_type_post_account_move" model="mail.activity.type">
+        <field name="name">Ghi sổ chứng từ</field>
+        <field name="res_model">account.move</field>
+        <field name="summary">Ghi sổ chứng từ</field>
+        <field name="default_note" type="html">
+            <p>Hoàn thiện dữ liệu trên chứng từ rồi bấm Done để ghi sổ.</p>
+        </field>
+    </record>
+
+    <record id="automation_schedule_post_account_move_on_create" model="base.automation">
+        <field name="name">Chứng từ mới: Giao việc ghi sổ</field>
+        <field name="model_id" ref="account.model_account_move"/>
+        <field name="trigger">on_create</field>
+    </record>
+
+    <record id="action_schedule_post_account_move" model="ir.actions.server">
+        <field name="name">Chứng từ: Tạo activity ghi sổ</field>
+        <field name="model_id" ref="account.model_account_move"/>
+        <field name="base_automation_id" ref="automation_schedule_post_account_move_on_create"/>
+        <field name="state">next_activity</field>
+        <field name="activity_type_id" ref="activity_type_post_account_move"/>
+        <field name="activity_user_type">generic</field>
+        <field name="activity_user_field_name">create_uid</field>
+    </record>
+
+    <record id="automation_post_account_move_on_activity_done" model="base.automation">
+        <field name="name">Activity ghi sổ: Ghi sổ chứng từ khi hoàn tất</field>
+        <field name="model_id" ref="mail.model_mail_activity"/>
+        <field name="trigger">on_archive</field>
+        <field name="filter_domain" eval="str([
+            ('active', '=', False),
+            ('res_model', '=', 'account.move'),
+            ('activity_type_id', '=', ref('activity_type_post_account_move'))
+        ])"/>
+    </record>
+
+    <record id="action_post_account_move_on_activity_done" model="ir.actions.server">
+        <field name="name">Activity: Gọi action_post trên chứng từ</field>
+        <field name="model_id" ref="mail.model_mail_activity"/>
+        <field name="base_automation_id" ref="automation_post_account_move_on_activity_done"/>
+        <field name="state">code</field>
+        <field name="code"><![CDATA[
+move = env['account.move'].browse(record.res_id)
+move.action_post()
+        ]]></field>
+    </record>
+
+    <record id="ir_filter_account_move_nothing_to_post" model="ir.filters">
+        <field name="name">Chứng từ: Không có dòng để ghi sổ</field>
+        <field name="model_id">account.move</field>
+        <field name="user_id" eval="False"/>
+        <field name="domain">[
+            ('line_ids', 'not any', [
+                ('display_type', 'not in', ['line_section', 'line_subsection', 'line_note']),
+            ]),
+        ]</field>
+        <field name="context">{}</field>
+        <field name="sort">[]</field>
+        <field name="is_default" eval="False"/>
+    </record>
+</odoo>
